@@ -1,0 +1,302 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+    <meta charset="utf-8">
+    <script src="https://cesium.com/downloads/cesiumjs/releases/1.105/Build/Cesium/Cesium.js"></script>
+    <link href="https://cesium.com/downloads/cesiumjs/releases/1.105/Build/Cesium/Widgets/widgets.css" rel="stylesheet">
+    <style>
+        html, body, #cesiumContainer { width: 100%; height: 100%; margin: 0; padding: 0; overflow: hidden; }
+
+        #gpsInfo {
+            position: absolute;
+            top: 10px;
+            left: 10px;
+            background: rgba(0,0,0,0.65);
+            color: white;
+            padding: 10px 14px;
+            border-radius: 8px;
+            font: 14px sans-serif;
+            z-index: 999;
+            min-width: 200px;
+        }
+        #gpsInfo .dot {
+            display: inline-block;
+            width: 10px; height: 10px;
+            border-radius: 50%;
+            margin-right: 6px;
+            background: gray;
+        }
+        #gpsInfo.bom .dot  { background: #4caf50; }
+        #gpsInfo.medio .dot { background: #ff9800; }
+        #gpsInfo.mau .dot  { background: #f44336; }
+
+        /* Painel de descoberta */
+        #descobertaPopup {
+            position: absolute;
+            bottom: 60px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: rgba(76, 175, 80, 0.92);
+            color: white;
+            padding: 14px 24px;
+            border-radius: 12px;
+            font: bold 18px sans-serif;
+            z-index: 999;
+            display: none;
+            text-align: center;
+            box-shadow: 0 4px 20px rgba(0,0,0,0.4);
+            animation: fadeIn 0.4s ease;
+        }
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateX(-50%) translateY(10px); }
+            to   { opacity: 1; transform: translateX(-50%) translateY(0); }
+        }
+
+        /* Contador de árvores descobertas */
+        #contador {
+            position: absolute;
+            bottom: 10px;
+            left: 10px;
+            background: rgba(0,0,0,0.65);
+            color: white;
+            padding: 10px 14px;
+            border-radius: 8px;
+            font: 13px sans-serif;
+            z-index: 999;
+        }
+    </style>
+</head>
+<body>
+    <div id="cesiumContainer"></div>
+
+    <div id="gpsInfo">
+        <span class="dot"></span>
+        <span id="gpsTexto">A aguardar GPS…</span>
+    </div>
+
+    <div id="descobertaPopup"></div>
+
+    <div id="contador">🌿 Árvores descobertas: <span id="numDesc">0</span> / 11</div>
+
+    <script>
+        Cesium.Ion.defaultAccessToken = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJqdGkiOiI1NmZiY2E5MC02ZmE4LTQ1MzMtODMyYS05ZTU5OGM4ZmFhYTIiLCJpZCI6NDA0NjI4LCJpYXQiOjE3NzM2Nzk3NzF9.dxHdsp-m7kr7sRuiQuGdha-LWwYmyceQI4ZV7URH6bU';
+
+        const viewer = new Cesium.Viewer('cesiumContainer', {
+            terrainProvider: Cesium.createWorldTerrain(),
+            shouldAnimate: false
+        });
+
+        // ── Escola ──────────────────────────────────────────────
+        viewer.entities.add({
+            position: Cesium.Cartesian3.fromDegrees(-8.6176, 41.2325, 30),
+            billboard: {
+                image: 'https://cesium.com/downloads/cesiumjs/releases/1.105/Build/Cesium/Assets/Textures/pin.png',
+                verticalOrigin: Cesium.VerticalOrigin.BOTTOM,
+                width: 35, height: 35,
+                color: Cesium.Color.RED
+            },
+            label: {
+                text: 'Escola Secundária da Maia',
+                font: '18px sans-serif',
+                fillColor: Cesium.Color.WHITE,
+                outlineColor: Cesium.Color.BLACK,
+                outlineWidth: 4,
+                style: Cesium.LabelStyle.FILL_AND_OUTLINE,
+                verticalOrigin: Cesium.VerticalOrigin.BOTTOM,
+                pixelOffset: new Cesium.Cartesian2(0, -40)
+            }
+        });
+
+        // ── Inventário de árvores ───────────────────────────────
+        const inventarioArvores = [
+            { lng: -8.6180261, lat: 41.2331152, nome: 'Azevinho' },
+            { lng: -8.6176546, lat: 41.2331616, nome: 'Faia-Europeia' },
+            { lng: -8.6169750, lat: 41.2331049, nome: 'Loureiro' },
+            { lng: -8.6169052, lat: 41.2328255, nome: 'Ginkgo' },
+            { lng: -8.6175912, lat: 41.2326672, nome: 'Freixo Comum' },
+            { lng: -8.6172791, lat: 41.2322824, nome: 'Eucalipto de flor-vermelha' },
+            { lng: -8.6169773, lat: 41.2323404, nome: 'Choupo Negro' },
+            { lng: -8.6168717, lat: 41.2323757, nome: 'Cerejeira Brava' },
+            { lng: -8.6168985, lat: 41.2324002, nome: 'Medronheiro' },
+            { lng: -8.6186413, lat: 41.2330055, nome: 'Fiteira' },
+            { lng: -8.6183282, lat: 41.2330353, nome: 'Liquidambar' },
+        ];
+
+        // ── Criar entidades para cada árvore (label invisível) ──
+        inventarioArvores.forEach(a => {
+            const entity = viewer.entities.add({
+                position: Cesium.Cartesian3.fromDegrees(a.lng, a.lat, 5),
+                point: {
+                    pixelSize: 14,
+                    color: Cesium.Color.GREEN,
+                    outlineColor: Cesium.Color.WHITE,
+                    outlineWidth: 3,
+                    heightReference: Cesium.HeightReference.CLAMP_TO_GROUND,
+                    disableDepthTestDistance: Number.POSITIVE_INFINITY,
+                    show: false   // ← começa invisível!
+                },
+                label: {
+                    text: a.nome,
+                    font: '16px sans-serif',
+                    fillColor: Cesium.Color.WHITE,
+                    outlineColor: Cesium.Color.BLACK,
+                    outlineWidth: 4,
+                    style: Cesium.LabelStyle.FILL_AND_OUTLINE,
+                    verticalOrigin: Cesium.VerticalOrigin.BOTTOM,
+                    pixelOffset: new Cesium.Cartesian2(0, -20),
+                    heightReference: Cesium.HeightReference.CLAMP_TO_GROUND,
+                    disableDepthTestDistance: Number.POSITIVE_INFINITY,
+                    show: false   // ← começa invisível!
+                }
+            });
+
+            // Guardar referência à entidade e estado de descoberta
+            a.entity = entity;
+            a.descoberta = false;
+        });
+
+        // ── Marcador azul do utilizador ─────────────────────────
+        const userMarker = viewer.entities.add({
+            id: 'userLocation',
+            show: false,
+            position: Cesium.Cartesian3.fromDegrees(0, 0, 2),
+            point: {
+                pixelSize: 16,
+                color: Cesium.Color.DODGERBLUE,
+                outlineColor: Cesium.Color.WHITE,
+                outlineWidth: 3,
+                heightReference: Cesium.HeightReference.CLAMP_TO_GROUND,
+                disableDepthTestDistance: Number.POSITIVE_INFINITY
+            },
+            label: {
+                text: 'Tu estás aqui',
+                font: '16px sans-serif',
+                fillColor: Cesium.Color.WHITE,
+                outlineColor: Cesium.Color.BLACK,
+                outlineWidth: 3,
+                style: Cesium.LabelStyle.FILL_AND_OUTLINE,
+                verticalOrigin: Cesium.VerticalOrigin.BOTTOM,
+                pixelOffset: new Cesium.Cartesian2(0, -25),
+                heightReference: Cesium.HeightReference.CLAMP_TO_GROUND,
+                disableDepthTestDistance: Number.POSITIVE_INFINITY
+            }
+        });
+
+        // função para determinar a  distância em metros entre dois pontos GPS (fórmula de Haversine)
+        
+        function distanciaMetros(lat1, lon1, lat2, lon2) {
+            const R = 6371000; // raio da Terra em metros
+            const rad = Math.PI / 180;
+            const dLat = (lat2 - lat1) * rad;
+            const dLon = (lon2 - lon1) * rad;
+            const a = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+                      Math.cos(lat1 * rad) * Math.cos(lat2 * rad) *
+                      Math.sin(dLon / 2) * Math.sin(dLon / 2);
+            return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+        }
+
+        // ── Popup de descoberta ─────────────────────────────────
+        const popup = document.getElementById('descobertaPopup');
+        const numDesc = document.getElementById('numDesc');
+        let totalDesc = 0;
+        let popupTimeout = null;
+
+        function mostrarPopup(nome) {
+            popup.textContent = '🌿 Descobriste: ' + nome + '!';
+            popup.style.display = 'block';
+            if (popupTimeout) clearTimeout(popupTimeout);
+            popupTimeout = setTimeout(() => {
+                popup.style.display = 'none';
+            }, 3000); // desaparece após 3 segundos
+        }
+
+        // ── Painel GPS ──────────────────────────────────────────
+        const gpsInfo = document.getElementById('gpsInfo');
+        const gpsTxt  = document.getElementById('gpsTexto');
+
+        function atualizarPainel(precisao) {
+            gpsTxt.textContent = `Precisão GPS: ±${Math.round(precisao)} m`;
+            gpsInfo.className = precisao <= 10 ? 'bom'
+                              : precisao <= 30 ? 'medio'
+                              : 'mau';
+        }
+
+        // ── Geolocalização ──────────────────────────────────────
+        const PRECISAO_MAXIMA_M = 30;
+        const RAIO_DESCOBERTA_M = 5; // ← distância para descobrir árvore
+        let primeiraLeituraPrecisa = true;
+
+        if (!navigator.geolocation) {
+            gpsTxt.textContent = 'Geolocalização não suportada.';
+        } else {
+            navigator.geolocation.watchPosition(
+                function(pos) {
+                    const { latitude: lat, longitude: lon, accuracy } = pos.coords;
+
+                    atualizarPainel(accuracy);
+
+                    if (accuracy > PRECISAO_MAXIMA_M) {
+                        gpsTxt.textContent = `A fixar sinal… ±${Math.round(accuracy)} m`;
+                        gpsInfo.className = 'mau';
+                        return;
+                    }
+
+                    // Atualiza posição do marcador azul
+                    userMarker.position = Cesium.Cartesian3.fromDegrees(lon, lat, 2);
+                    userMarker.show = true;
+
+                    // Voa para a posição na primeira leitura precisa
+                    if (primeiraLeituraPrecisa) {
+                        primeiraLeituraPrecisa = false;
+                        viewer.camera.flyTo({
+                            destination: Cesium.Cartesian3.fromDegrees(lon, lat, 120),
+                            duration: 1.5
+                        });
+                    }
+
+                    // ── Verificar proximidade a cada árvore ─────
+                    inventarioArvores.forEach(a => {
+                        if (a.descoberta) return; // já foi descoberta, ignora
+
+                        const dist = distanciaMetros(lat, lon, a.lat, a.lng);
+
+                        if (dist <= RAIO_DESCOBERTA_M) {
+                            // DESCOBERTA!
+                            a.descoberta = true;
+                            a.entity.point.show = true;  // torna o ponto visível
+                            a.entity.point.color = Cesium.Color.GOLD; // muda cor para dourado
+                            a.entity.label.show = true;  // torna o nome visível
+
+                            totalDesc++;
+                            numDesc.textContent = totalDesc;
+                            mostrarPopup(a.nome);
+                        }
+                    });
+                },
+                function(err) {
+                    gpsTxt.textContent = 'Erro GPS: ' + err.message;
+                    gpsInfo.className = 'mau';
+                },
+                {
+                    enableHighAccuracy: true,
+                    maximumAge: 0,
+                    timeout: 20000
+                }
+            );
+        }
+
+        // ── Cena ────────────────────────────────────────────────
+        viewer.scene.globe.enableLighting = false;
+        viewer.scene.shadowMap.enabled = false;
+        viewer.scene.skyAtmosphere.show = true;
+
+        viewer.camera.setView({
+            destination: Cesium.Cartesian3.fromDegrees(-8.6176, 41.2310, 250),
+            orientation: {
+                heading: Cesium.Math.toRadians(0.0),
+                pitch:   Cesium.Math.toRadians(-25.0)
+            }
+        });
+    </script>
+</body>
+</html>
